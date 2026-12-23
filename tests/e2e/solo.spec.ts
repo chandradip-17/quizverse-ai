@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { KEY } from "./key";
+import { KEY, site } from "./key";
 
 /** Answers the question on screen through the UI. The test knows the key; the page must not. */
 async function answer(page: Page, right: boolean, previous?: string) {
@@ -88,7 +88,9 @@ test("landing to analytics: the full guest journey", async ({ page }) => {
 
 test("a new learner sees onboarding, not made-up numbers, and can take an exam", async ({ page }) => {
   await page.goto("/login");
-  await expect(page.getByText("email accounts are turned off")).toBeVisible();
+  // Without a database the page says accounts are off instead of showing a form that cannot work.
+  if (test.info().project.name === "demo") await expect(page.getByText("email accounts are turned off")).toBeVisible();
+  else await expect(page.getByLabel("Password")).toBeVisible();
   await page.getByRole("button", { name: "Start as a new guest" }).click();
   await expect(page.getByRole("heading", { name: /^Welcome, Guest/ })).toBeVisible();
   await expect(page.getByText("No answers yet").first()).toBeVisible();
@@ -130,10 +132,10 @@ test("pages and data are private to their owner", async ({ page, browser }) => {
   await expect(page).toHaveURL(/login/);
   await page.getByRole("button", { name: /sample history/ }).click();
   await expect(page).toHaveURL(/dashboard/);
-  const made = await page.request.post("/api/quizzes/daily", { data: {}, headers: { origin: "http://localhost:3100" } });
+  const made = await page.request.post("/api/quizzes/daily", { data: {}, headers: { origin: site() } });
   const quiz = (await made.json()).data.id as string;
 
-  const other = await (await browser.newContext({ baseURL: "http://localhost:3100" })).newPage();
+  const other = await (await browser.newContext({ baseURL: site() })).newPage();
   await other.goto("/login");
   await other.getByRole("button", { name: "Start as a new guest" }).click();
   await expect(other).toHaveURL(/dashboard/);

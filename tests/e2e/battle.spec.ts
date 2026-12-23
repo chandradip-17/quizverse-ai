@@ -1,16 +1,16 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { KEY } from "./key";
+import { KEY, site } from "./key";
 
 
 /** A separate browser context has its own cookies, so this is a genuinely different player. */
 async function player(browser: Browser, name: string) {
-  const page = await (await browser.newContext({ baseURL: "http://localhost:3100" })).newPage();
+  const page = await (await browser.newContext({ baseURL: site() })).newPage();
   await page.goto("/login");
   await page.getByRole("button", { name: "Start as a new guest" }).click();
   await expect(page).toHaveURL(/dashboard/);
   const res = await page.request.patch("/api/profile", {
     data: { displayName: name, avatar: "tide", preferredTopics: [], learningGoal: "", dailyGoal: 10 },
-    headers: { origin: "http://localhost:3100" },
+    headers: { origin: site() },
   });
   expect(res.ok()).toBe(true);
   return page;
@@ -85,7 +85,7 @@ test("two people play a full match in step", async ({ browser }) => {
 test("the server refuses cheating and misuse", async ({ browser }) => {
   const [host, guest] = await Promise.all([player(browser, "Host"), player(browser, "Guest")]);
   const post = async (p: Page, path: string, data: unknown = {}) => {
-    const r = await p.request.post(`/api/battles${path}`, { data, headers: { origin: "http://localhost:3100" } });
+    const r = await p.request.post(`/api/battles${path}`, { data, headers: { origin: site() } });
     return { status: r.status(), body: await r.json() };
   };
   const made = await post(host, "", { source: { kind: "topic", slug: "physics", difficulty: "beginner" }, rounds: 5, secondsPerRound: 10, bots: 0 });

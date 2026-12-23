@@ -67,6 +67,9 @@ export const BATTLE = {
   /** Submissions that left the browser before the buzzer still count. */
   graceMs: 400,
   heartbeatMs: 5_000,
+  /** How often each client asks for news when the database is the shared state. */
+  pollMs: 1_000,
+  pollLobbyMs: 1_500,
   disconnectedAfterMs: 16_000,
   hostGoneAfterMs: 30_000,
   lobbyTtlMs: 30 * 60_000,

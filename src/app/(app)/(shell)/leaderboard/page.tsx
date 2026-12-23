@@ -8,7 +8,7 @@ import { EmptyState, Notice, PageHeader, Tag } from "@/components/common/ui";
 import { Button } from "@/components/ui/button";
 import { LEVELS } from "@/constants/config";
 import { requireUserPage } from "@/lib/auth/session";
-import { hasSupabase } from "@/lib/env";
+import { hasDatabase } from "@/lib/env";
 import { getLeaderboard, type Board, type RankedRow } from "@/services/learners";
 
 export const metadata: Metadata = { title: "Leaderboard" };
@@ -36,7 +36,7 @@ export default async function LeaderboardPage({ searchParams }: PageProps<"/lead
       {demo && (
         <Notice icon={FlaskConical} tone="signal" className="mb-6">
           <strong>Demo data.</strong> The other players here are fictional. Your own row uses your stored XP{user.hasSampleData ? ", sample sessions included" : ""}. Guests never appear on the real leaderboard.
-          {hasSupabase() && <> <Link href="/register" className="text-brand-text hover:underline">Create an account</Link> to be ranked.</>}
+          {hasDatabase() && <> <Link href="/register" className="text-brand-text hover:underline">Create an account</Link> to be ranked.</>}
         </Notice>
       )}
 

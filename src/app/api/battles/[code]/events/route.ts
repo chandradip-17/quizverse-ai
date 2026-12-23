@@ -2,17 +2,17 @@ import type { NextRequest } from "next/server";
 import { fail } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
 import { subscribeLocal } from "@/lib/battle/bus";
-import { hasSupabase } from "@/lib/env";
+import { hasDatabase } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { roomCodeSchema } from "@/lib/validation/schemas";
 
 export const dynamic = "force-dynamic";
 
-/** Local realtime: a stream of version numbers. With Supabase, clients use its Realtime service instead. */
+/** A stream of version numbers for the single-process demo mode. With a database, clients poll instead. */
 export async function GET(req: NextRequest, ctx: { params: Promise<{ code: string }> }) {
   try {
     await requireUser();
-    if (hasSupabase()) throw new AppError("not_found", "This server uses Supabase Realtime.");
+    if (hasDatabase()) throw new AppError("not_found", "This server syncs battles through its database.");
     const code = roomCodeSchema.parse((await ctx.params).code);
     const enc = new TextEncoder();
     let cleanup = () => {};

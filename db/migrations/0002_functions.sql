@@ -1,5 +1,4 @@
--- Server-only data access. Each function is one atomic unit of work, callable by
--- service_role alone. JSON shapes match src/types/index.ts (camelCase, epoch ms).
+-- Server-only data access. Each function is one atomic unit of work. JSON shapes match src/types/index.ts (camelCase, epoch ms).
 
 create function public.to_ms(t timestamptz) returns bigint
 language sql immutable set search_path = '' as $$
@@ -29,11 +28,9 @@ $$;
 
 create function public.qv_create_profile(p jsonb) returns void
 language sql set search_path = '' as $$
-  insert into public.profiles (id, auth_user_id, display_name, avatar, preferred_topics,
+  insert into public.profiles (id, display_name, avatar, preferred_topics,
     learning_goal, daily_goal, is_guest, has_sample_data, created_at)
-  values ((p->>'id')::uuid,
-    case when (p->>'isGuest')::boolean then null else (p->>'id')::uuid end,
-    p->>'displayName', p->>'avatar',
+  values ((p->>'id')::uuid, p->>'displayName', p->>'avatar',
     array(select jsonb_array_elements_text(p->'preferredTopics')),
     p->>'learningGoal', (p->>'dailyGoal')::int, (p->>'isGuest')::boolean,
     (p->>'hasSampleData')::boolean, public.from_ms(p->>'createdAt'))
@@ -432,9 +429,3 @@ begin
   update public.profiles set xp = 0, current_streak = 0, best_streak = 0,
     last_active_date = null, has_sample_data = false where id = p_user;
 end $$;
-
--- Functions are executable by everyone by default. Lock all of them down.
-revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on all functions in schema public to service_role;
-grant all on all tables in schema public to service_role;
-alter default privileges in schema public revoke execute on functions from public, anon, authenticated;

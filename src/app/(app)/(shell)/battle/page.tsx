@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { BattleSetup } from "@/components/battle/battle-setup";
 import { PageHeader } from "@/components/common/ui";
 import { requireUserPage } from "@/lib/auth/session";
-import { hasSupabase } from "@/lib/env";
+import { hasDatabase } from "@/lib/env";
 import { getPractice } from "@/services/learners";
 
 export const metadata: Metadata = { title: "Battle Arena" };
@@ -16,7 +16,7 @@ export default async function BattlePage({ searchParams }: PageProps<"/battle">)
       <BattleSetup
         initialTab={tab === "join" ? "join" : "create"}
         saved={saved.filter((q) => q.poolSize >= 5).map((q) => ({ id: q.id, title: q.title }))}
-        localOnly={!hasSupabase()}
+        localOnly={!hasDatabase()}
       />
     </>
   );

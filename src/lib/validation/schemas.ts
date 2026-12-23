@@ -99,12 +99,19 @@ export const profileSchema = z.object({
 });
 export type ProfileInput = z.infer<typeof profileSchema>;
 
+const email = z.string().trim().toLowerCase().max(254).pipe(z.email("Enter a valid email address."));
+const newPassword = z.string().min(8, "Use at least 8 characters.").max(128, "Use at most 128 characters.");
+const currentPassword = z.string().min(1, "Enter your password.").max(128, "That password is too long.");
+
 export const registerSchema = z.object({
   displayName: z.string().trim().min(2, "Use at least 2 characters.").max(40),
-  email: z.email("Enter a valid email address."),
-  password: z.string().min(8, "Use at least 8 characters.").max(72),
+  email,
+  password: newPassword,
 });
-export const loginSchema = z.object({
-  email: z.email("Enter a valid email address."),
-  password: z.string().min(1, "Enter your password."),
-});
+export type RegisterInput = z.infer<typeof registerSchema>;
+
+export const loginSchema = z.object({ email, password: currentPassword });
+export type LoginInput = z.infer<typeof loginSchema>;
+
+export const changePasswordSchema = z.object({ current: currentPassword, password: newPassword });
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

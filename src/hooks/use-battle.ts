@@ -3,18 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BATTLE } from "@/constants/config";
 import { api, ApiError, messageOf } from "@/lib/client-api";
-import { supabaseBrowser } from "@/lib/supabase-browser";
 import type { BattleView } from "@/types";
 
 /**
  * Keeps one battle room in step with the server.
  *
- * - The realtime channel says "something changed" and carries no game data.
- *   Each player then fetches their own view, so nobody can listen in on answers.
+ * - With a database, clients ask for their own view about once a second. In the
+ *   single-process demo, a push channel says "something changed" instead. It
+ *   carries no game data, so nobody can listen in on answers.
  * - A timer refetches at the moment the server state is due to change by itself.
  * - A heartbeat every few seconds proves presence and repairs anything missed.
  */
-export function useBattle(initial: BattleView, realtime: "supabase" | "local") {
+export function useBattle(initial: BattleView, realtime: "poll" | "local") {
   const { code } = initial;
   const [view, setView] = useState(initial);
   // Server clock minus local clock, from the quickest exchange seen so far.
@@ -56,16 +56,25 @@ export function useBattle(initial: BattleView, realtime: "supabase" | "local") {
 
   const over = view.status === "completed" || view.status === "cancelled";
 
+  const waiting = view.status === "waiting";
   useEffect(() => {
-    if (over) return;
-    if (realtime === "supabase") {
-      const client = supabaseBrowser();
-      const channel = client
-        .channel(`battle:${code}`)
-        .on("broadcast", { event: "changed" }, () => void refresh())
-        .subscribe((s) => s === "SUBSCRIBED" && void refresh());
-      return () => void client.removeChannel(channel);
-    }
+    if (over || realtime !== "poll") return;
+    // The next request waits for the last reply, so a slow network is never flooded.
+    let id: ReturnType<typeof setTimeout>;
+    let live = true;
+    const poll = async () => {
+      if (document.visibilityState === "visible") await refresh();
+      if (live) id = setTimeout(poll, waiting ? BATTLE.pollLobbyMs : BATTLE.pollMs);
+    };
+    id = setTimeout(poll, BATTLE.pollMs);
+    return () => {
+      live = false;
+      clearTimeout(id);
+    };
+  }, [realtime, refresh, over, waiting]);
+
+  useEffect(() => {
+    if (over || realtime !== "local") return;
     const events = new EventSource(`/api/battles/${code}/events`);
     events.addEventListener("changed", () => void refresh());
     events.addEventListener("open", () => void refresh());

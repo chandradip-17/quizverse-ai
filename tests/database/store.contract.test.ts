@@ -1,28 +1,25 @@
 import { randomUUID } from "node:crypto";
-import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { MemoryStore } from "@/lib/database/memory-store";
 import type { Store } from "@/lib/database/store";
-import { SupabaseStore } from "@/lib/database/supabase-store";
+import { PostgresStore } from "@/lib/database/postgres-store";
 import { answerCurrent, createSession, serveNext } from "@/lib/quiz/session";
 import type { BattleRoom, Profile, XpEvent } from "@/types";
-import { migratedDb, rpcClient } from "../helpers/pg";
+import { migratedDb } from "../helpers/pg";
 import { player, profile, quiz, room, T0 } from "../helpers/fixtures";
 
 const xp = (key: string, amount: number, kind: XpEvent["kind"] = "correct_answers", createdAt = T0): XpEvent => ({ key, kind, amount, createdAt });
 
-let db: PGlite;
 const backends: [string, () => Promise<Store>][] = [
   ["MemoryStore", async () => new MemoryStore()],
-  ["SupabaseStore on Postgres", async () => new SupabaseStore(rpcClient((db = await migratedDb())))],
+  ["PostgresStore", async () => new PostgresStore(await migratedDb())],
 ];
 
-describe.each(backends)("%s", (name, make) => {
+describe.each(backends)("%s", (_name, make) => {
   let store: Store;
   let user: Profile;
   const real = async (over: Partial<Profile> = {}) => {
     const p = profile({ isGuest: false, ...over });
-    if (store.kind === "supabase") await db.query("insert into auth.users values ($1)", [p.id]);
     await store.createProfile(p);
     return p;
   };
@@ -135,14 +132,4 @@ describe.each(backends)("%s", (name, make) => {
     expect(await store.getProfile(user.id)).toMatchObject({ displayName: "Renamed", xp: 0, currentStreak: 0, bestStreak: 0, lastActiveDate: null });
     expect([await store.listSessions(user.id, 9), await store.getMastery(user.id), await store.listQuizzes(user.id)]).toEqual([[], [], []]);
   });
-
-  if (name.startsWith("Supabase")) {
-    it("broadcasts a version number, and nothing else, for each committed battle change", async () => {
-      const { rows } = await db.query<{ payload: object; event: string; topic: string; private: boolean }>("select payload, event, topic, private from realtime.sent order by n limit 2");
-      expect(rows).toEqual([
-        { payload: { version: 0 }, event: "changed", topic: "battle:ABC234", private: false },
-        { payload: { version: 1 }, event: "changed", topic: "battle:ABC234", private: false },
-      ]);
-    });
-  }
 });

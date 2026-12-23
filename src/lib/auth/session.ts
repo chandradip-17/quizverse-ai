@@ -1,31 +1,19 @@
 import "server-only";
-import { randomInt } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { createServerClient } from "@supabase/ssr";
 import { AVATARS } from "@/constants/config";
-import { getStore } from "@/lib/database";
-import { env, hasSupabase } from "@/lib/env";
+import { getDb, getStore } from "@/lib/database";
+import { accounts } from "@/lib/database/accounts";
+import { hasDatabase } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import type { Profile } from "@/types";
 import { GUEST_COOKIE, openGuest } from "./guest";
 
-export async function supabaseServer() {
-  const jar = await cookies();
-  return createServerClient(env.supabaseUrl()!, env.supabaseAnonKey()!, {
-    cookies: {
-      getAll: () => jar.getAll(),
-      setAll: (list) => {
-        try {
-          for (const { name, value, options } of list) jar.set(name, value, options);
-        } catch {
-          // Server Components cannot set cookies; src/proxy.ts refreshes them.
-        }
-      },
-    },
-  });
-}
+const LOGIN_COOKIE = "qv_login";
+const LOGIN_DAYS = 30;
+const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export function newProfile(id: string, opts: { name: string; isGuest: boolean; now: number }): Profile {
   return {
@@ -45,23 +33,38 @@ export function newProfile(id: string, opts: { name: string; isGuest: boolean; n
   };
 }
 
+/** Starts a sign-in. The browser holds a random token; the database holds only its hash. */
+export async function openLogin(accountId: string, secure: boolean) {
+  const token = randomBytes(32).toString("base64url");
+  await accounts(getDb()).openLogin(accountId, digest(token), LOGIN_DAYS);
+  const jar = await cookies();
+  jar.set(LOGIN_COOKIE, token, { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: LOGIN_DAYS * 86_400 });
+  jar.delete(GUEST_COOKIE);
+}
+
+/** The stored form of this browser's sign-in token, or null. */
+export async function currentLogin(): Promise<string | null> {
+  const token = (await cookies()).get(LOGIN_COOKIE)?.value;
+  return token && hasDatabase() ? digest(token) : null;
+}
+
+export async function signOut() {
+  const login = await currentLogin();
+  if (login) await accounts(getDb()).closeLogin(login);
+  const jar = await cookies();
+  jar.delete(LOGIN_COOKIE);
+  jar.delete(GUEST_COOKIE);
+}
+
 /** The only source of user identity. Client-supplied ids are never read. */
 export const getCurrentUser = cache(async (): Promise<Profile | null> => {
-  const store = getStore();
-  const jar = await cookies();
-  if (hasSupabase()) {
-    const { data } = await (await supabaseServer()).auth.getUser();
-    if (data.user) {
-      const existing = await store.getProfile(data.user.id);
-      if (existing) return existing;
-      const name = String(data.user.user_metadata?.display_name ?? "Learner");
-      const profile = newProfile(data.user.id, { name, isGuest: false, now: Date.now() });
-      await store.createProfile(profile);
-      return store.getProfile(profile.id);
-    }
+  const login = await currentLogin();
+  if (login) {
+    const profile = await accounts(getDb()).profileFor(login);
+    if (profile) return profile;
   }
-  const guestId = openGuest(jar.get(GUEST_COOKIE)?.value);
-  return guestId ? store.getProfile(guestId) : null;
+  const guestId = openGuest((await cookies()).get(GUEST_COOKIE)?.value);
+  return guestId ? getStore().getProfile(guestId) : null;
 });
 
 export async function requireUser(): Promise<Profile> {

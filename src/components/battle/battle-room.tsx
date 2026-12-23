@@ -24,7 +24,7 @@ import type { BattleView } from "@/types";
 type Room = ReturnType<typeof useBattle>;
 const levelName = (v: BattleView) => (v.difficulty === "adaptive" ? "Mixed levels" : DIFFICULTY_LABEL[v.difficulty]);
 
-export function BattleRoomScreen({ initial, realtime }: { initial: BattleView; realtime: "supabase" | "local" }) {
+export function BattleRoomScreen({ initial, realtime }: { initial: BattleView; realtime: "poll" | "local" }) {
   const room = useBattle(initial, realtime);
   const { view, online, error } = room;
   const router = useRouter();

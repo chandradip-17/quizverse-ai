@@ -1,12 +1,17 @@
-# Deployment: Vercel and Supabase
+# Deployment: Vercel and Neon
 
-Vercel needs Supabase. Its functions do not share memory, so local demo mode would lose rooms and progress there. To host without Supabase, run `npm run build && npm start` on one ordinary server.
+Vercel needs a database. Its functions do not share memory, so demo mode would lose rooms and progress there. To host without one, run `npm run build && npm start` on one ordinary server.
 
-1. **Database.** Run `supabase/migrations/0001_schema.sql`, `0002_functions.sql` and `seed.sql`, in that order, in the Supabase SQL editor.
-2. **Auth.** Under Authentication, URL Configuration, set the site URL to your domain and add `https://YOUR-DOMAIN/auth/callback` as a redirect URL. Set up custom SMTP before inviting real users, because Supabase's built-in email is heavily rate limited.
-3. **Realtime.** Battles use public broadcast channels, so allow public access in the Realtime settings. The messages contain only a version number.
-4. **Vercel.** Import the repository and set the variables from `.env.example`. Set `SESSION_SECRET` to a long random string. Never prefix the service role key or the Claude key with `NEXT_PUBLIC_`.
-5. **Region.** Put the Vercel functions in the same region as the database. Battles make several small requests each round.
-6. **Check.** Open `/api/status`. It should report `ai: true`, `accounts: true` and `realtime: "supabase"`. Then play one battle from two devices.
+1. **Import** the repository into Vercel. `vercel.json` sets the build command and the region.
+2. **Connect Neon.** In the Neon Console open **Integrations**, add **Vercel**, choose **Link Existing Neon Account**, and pick the Vercel project and the Neon project. This sets `DATABASE_URL` and `DATABASE_URL_UNPOOLED` without anyone copying a password.
+3. **Redeploy.** New settings reach only new deployments. The build runs `scripts/migrate.mjs` first, which creates or updates the tables. If a migration fails, the build stops and the live site stays as it was.
+4. **Claude (optional).** Set `ANTHROPIC_API_KEY` in Vercel, then redeploy. Never prefix it with `NEXT_PUBLIC_`.
+5. **Check.** Open `/api/status`. It should report `accounts: true` and `realtime: "poll"`. Then play one battle from two devices.
 
-Quiz generation can take over a minute. The generate route asks for a longer function limit; make sure your Vercel plan allows it.
+**Region.** `vercel.json` runs the functions in Cleveland (`cle1`), next to a Neon project in AWS US East (Ohio). If your database is elsewhere, change it to the nearest Vercel region.
+
+**Preview deployments.** The integration gives each preview its own database branch, so testing a change does not touch live data.
+
+**Rotating the database password** signs guests out, because their cookies are signed with a key derived from it. Set `SESSION_SECRET` to a long random string to avoid that. Accounts are not affected.
+
+Quiz generation with Claude can take over a minute. The generate route asks for a longer function limit; make sure your Vercel plan allows it.

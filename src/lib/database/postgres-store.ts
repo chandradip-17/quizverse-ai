@@ -1,4 +1,3 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   BattleRoom,
   ConceptMastery,
@@ -8,20 +7,16 @@ import type {
   UserAchievement,
   XpEvent,
 } from "@/types";
+import { callFunction, type Queryable } from "./pg";
 import type { LeaderboardRow, ProfilePatch, Store, StreakPatch } from "./store";
 
-/** Only needs `rpc`, which keeps the test double honest and small. */
-export type RpcClient = Pick<SupabaseClient, "rpc">;
+/** Every call is one Postgres function from db/migrations/0002_functions.sql. */
+export class PostgresStore implements Store {
+  readonly kind = "postgres" as const;
+  constructor(private db: Queryable) {}
 
-/** Every call is one Postgres function from supabase/migrations/0002_functions.sql. */
-export class SupabaseStore implements Store {
-  readonly kind = "supabase" as const;
-  constructor(private db: RpcClient) {}
-
-  private async call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
-    const { data, error } = await this.db.rpc(fn, args);
-    if (error) throw new Error(`${fn} failed: ${error.message}`);
-    return data as T;
+  private call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+    return callFunction<T>(this.db, fn, args);
   }
 
   getProfile(id: string) {

@@ -1,11 +1,9 @@
--- QuizVerse AI schema.
--- Principle: browsers never write game data. The Next.js server is the only
--- writer, through the service_role functions in 0002. Row level security lets a
--- signed-in user read their own rows and edit a few harmless profile columns.
+-- QuizVerse AI schema for plain Postgres (Neon).
+-- Principle: browsers never reach the database. The Next.js server holds the
+-- only connection and works through the functions in 0002 and 0003.
 
 create table public.profiles (
   id uuid primary key,
-  auth_user_id uuid unique references auth.users (id) on delete cascade,
   display_name text not null check (char_length(display_name) between 1 and 40),
   avatar text not null,
   xp integer not null default 0 check (xp >= 0),
@@ -18,10 +16,7 @@ create table public.profiles (
   is_guest boolean not null,
   has_sample_data boolean not null default false,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  -- A registered profile is its auth user; a guest has none.
-  check (is_guest = (auth_user_id is null)),
-  check (auth_user_id is null or auth_user_id = id)
+  updated_at timestamptz not null default now()
 );
 
 create table public.quizzes (
@@ -39,7 +34,7 @@ create table public.quizzes (
   source text not null check (source in ('ai','bank')),
   saved boolean not null default false,
   daily_date date,
-  -- Battle snapshots are hidden from the host's own reads (see policies).
+  -- Battle snapshots are hidden from the host's own reads (see qv_get_quiz).
   is_battle boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -70,7 +65,7 @@ create table public.question_options (
   foreign key (quiz_id, question_id) references public.questions (quiz_id, id) on delete cascade
 );
 
--- Private. No policy and no grant exists for anon or authenticated.
+-- Kept apart so that no query for questions can return answers by accident.
 create table public.question_answer_keys (
   quiz_id uuid not null,
   question_id text not null,
@@ -302,86 +297,3 @@ begin
 end $$;
 create trigger xp_events_apply after insert on public.xp_events
   for each row execute function public.apply_xp_event();
-
--- Realtime: every committed room change broadcasts its version number and
--- nothing else. Clients respond by asking the server for their own view.
-create function public.broadcast_battle_change() returns trigger
-language plpgsql security definer set search_path = '' as $$
-begin
-  perform realtime.send(
-    jsonb_build_object('version', new.version),
-    'changed',
-    'battle:' || new.code,
-    false
-  );
-  return null;
-end $$;
-create trigger battle_rooms_broadcast after insert or update of version on public.battle_rooms
-  for each row execute function public.broadcast_battle_change();
-
-/* --------------------------------------------------- row level security */
-
-alter table public.profiles enable row level security;
-alter table public.quizzes enable row level security;
-alter table public.questions enable row level security;
-alter table public.question_options enable row level security;
-alter table public.question_answer_keys enable row level security;
-alter table public.quiz_sessions enable row level security;
-alter table public.session_answers enable row level security;
-alter table public.concept_mastery enable row level security;
-alter table public.achievements enable row level security;
-alter table public.user_achievements enable row level security;
-alter table public.xp_events enable row level security;
-alter table public.daily_challenges enable row level security;
-alter table public.challenge_completions enable row level security;
-alter table public.battle_rooms enable row level security;
-alter table public.battle_players enable row level security;
-alter table public.battle_rounds enable row level security;
-alter table public.battle_submissions enable row level security;
-alter table public.rate_limits enable row level security;
-
--- Supabase grants broad table privileges by default. Start from nothing.
-revoke all on all tables in schema public from anon, authenticated;
-
-grant select on public.profiles, public.quizzes, public.questions, public.question_options,
-  public.concept_mastery, public.user_achievements, public.xp_events,
-  public.challenge_completions to authenticated;
-grant select on public.achievements, public.daily_challenges to anon, authenticated;
--- XP, streaks and identity columns are deliberately missing from this list.
-grant update (display_name, avatar, preferred_topics, learning_goal, daily_goal)
-  on public.profiles to authenticated;
-
-create policy "read own profile" on public.profiles
-  for select to authenticated using (id = (select auth.uid()));
-create policy "edit own profile" on public.profiles
-  for update to authenticated
-  using (id = (select auth.uid())) with check (id = (select auth.uid()));
-
-create policy "read own quizzes" on public.quizzes
-  for select to authenticated using (owner_id = (select auth.uid()) and not is_battle);
-create policy "read own questions" on public.questions
-  for select to authenticated using (exists (
-    select 1 from public.quizzes q
-    where q.id = quiz_id and q.owner_id = (select auth.uid()) and not q.is_battle));
-create policy "read own options" on public.question_options
-  for select to authenticated using (exists (
-    select 1 from public.quizzes q
-    where q.id = quiz_id and q.owner_id = (select auth.uid()) and not q.is_battle));
-
-create policy "read own mastery" on public.concept_mastery
-  for select to authenticated using (user_id = (select auth.uid()));
-create policy "read own achievements" on public.user_achievements
-  for select to authenticated using (user_id = (select auth.uid()));
-create policy "read own xp" on public.xp_events
-  for select to authenticated using (user_id = (select auth.uid()));
-create policy "read own completions" on public.challenge_completions
-  for select to authenticated using (user_id = (select auth.uid()));
-
-create policy "read achievement catalogue" on public.achievements
-  for select to anon, authenticated using (true);
-create policy "read daily challenges" on public.daily_challenges
-  for select to anon, authenticated using (true);
-
--- quiz_sessions, session_answers, question_answer_keys, battle_* and rate_limits
--- have no policy and no grant. An exam in progress stores correctness, and a
--- live battle stores answers, so only the server may read them.

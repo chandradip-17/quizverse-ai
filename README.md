@@ -22,9 +22,9 @@ Open http://localhost:3000 and choose **Try demo**.
 | Quizzes | Curated bank: 10 topics, 16 questions each, English | Claude writes quizzes on any topic, in 7 languages |
 | Adaptive engine, scoring, XP, achievements, analytics | Full | Full |
 | AI tutor | Curated notes, labelled as such | Live Claude answers |
-| Battles | Full, for everyone who can reach this one server | Full, through Supabase Realtime |
-| Accounts | Guest profiles only | Email sign-up, sign-in and password reset |
-| Storage | `.data/demo-store.json` on this machine | Supabase Postgres |
+| Battles | Full, for everyone who can reach this one server | Full, on any host, synced through the database |
+| Accounts | Guest profiles only | Email sign-up, sign-in and password change |
+| Storage | `.data/demo-store.json` on this machine | Neon Postgres |
 | Leaderboard | Fictional players, labelled as demo data | Real registered players |
 
 The app never presents fallback content as live AI. Each quiz and tutor answer shows its source, and **Settings** lists what is switched on.
@@ -33,13 +33,9 @@ The app never presents fallback content as live AI. Each quiz and tutor answer s
 
 1. Copy `.env.example` to `.env.local`.
 2. **Claude:** set `ANTHROPIC_API_KEY`. The default model, Claude Opus 5.6, requires 30-day data retention. If your organization uses zero data retention, set `ANTHROPIC_MODEL=claude-opus-5-5`.
-3. **Supabase:** create a project, then run these files in order in its SQL editor:
-   - `supabase/migrations/0001_schema.sql`
-   - `supabase/migrations/0002_functions.sql`
-   - `supabase/seed.sql`
-4. Set the three Supabase values from the project's API settings.
-5. In Supabase under Authentication, URL Configuration, set the site URL and add `http://localhost:3000/auth/callback` as a redirect URL.
-6. Restart the server.
+3. **Neon:** create a project and set `DATABASE_URL` to its pooled connection string.
+4. Run `npm run db:migrate` to create the tables.
+5. Restart the server.
 
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for Vercel.
 
@@ -49,8 +45,9 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for Vercel.
 |---|---|
 | `npm run dev` | Development server |
 | `npm run check` | Lint, type-check, unit tests and production build |
-| `npm test` | Unit, store and row level security tests |
-| `npm run test:e2e` | Browser tests against the production build. Run `npm run build` first, and `npx playwright install chromium` once |
+| `npm test` | Unit, store, account and database permission tests |
+| `npm run db:migrate` | Applies new files in `db/migrations` to `DATABASE_URL` |
+| `npm run test:e2e` | Browser tests against the production build, in demo mode and against a temporary Postgres. Run `npm run build` first, and `npx playwright install chromium` once |
 
 ## Demo mode
 
@@ -60,12 +57,14 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for Vercel.
 
 - [Adaptive engine](docs/ADAPTIVE_ENGINE.md): every formula and constant
 - [Architecture](docs/ARCHITECTURE.md): layers, battles, security
-- [Deployment](docs/DEPLOYMENT.md): Vercel and Supabase
+- [Deployment](docs/DEPLOYMENT.md): Vercel and Neon
 - [Demo script](docs/DEMO.md)
 
 ## Known limits
 
-- Without Supabase, the app must run as one long-lived Node process. Serverless hosts do not share its memory.
+- Without a database, the app must run as one long-lived Node process. Serverless hosts do not share its memory.
+- The app sends no email. Addresses are not verified, and a forgotten password cannot be reset.
+- Creating an account starts a new profile. Progress made as a guest is not moved into it.
 - The curated bank is English only, with 16 questions per topic. A bank quiz can be shorter than requested.
 - Days, streaks and daily challenges follow UTC.
 - A host who battles with their own saved quiz may already know the questions.

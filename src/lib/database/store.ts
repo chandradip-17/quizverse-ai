@@ -24,7 +24,7 @@ export interface LeaderboardRow {
 }
 
 /**
- * Everything the app persists. Two implementations: SupabaseStore (Postgres RPCs)
+ * Everything the app persists. Two implementations: PostgresStore (Neon)
  * and MemoryStore (local demo). tests/database/store.contract.test.ts runs the
  * same suite against both.
  *
@@ -32,7 +32,7 @@ export interface LeaderboardRow {
  * someone else wrote first, and the caller reloads and retries.
  */
 export interface Store {
-  readonly kind: "memory" | "supabase";
+  readonly kind: "memory" | "postgres";
 
   getProfile(id: string): Promise<Profile | null>;
   /** No-op when the profile already exists. */

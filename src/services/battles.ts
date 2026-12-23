@@ -65,7 +65,7 @@ async function mutate(
       if (changed === present) return loaded.settled || !engine.isTerminal(loaded) ? present : settle(loaded);
       if (await store.commitRoom(changed, loaded.version)) {
         const saved = { ...changed, version: loaded.version + 1 };
-        // Supabase broadcasts from a database trigger; the demo store uses the local bus.
+        // The demo store runs in one process, so it can push. With a database, clients poll.
         if (store.kind === "memory") publishLocal(code, saved.version);
         return engine.isTerminal(saved) ? settle(saved) : saved;
       }

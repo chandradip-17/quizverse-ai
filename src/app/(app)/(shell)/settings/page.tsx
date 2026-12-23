@@ -14,8 +14,8 @@ export default async function SettingsPage() {
   const s = runtimeStatus();
   const rows = [
     { on: s.ai, name: "Live AI", yes: "Claude writes quizzes and tutor answers.", no: "Quizzes come from the curated bank, and the tutor uses curated notes." },
-    { on: s.accounts, name: "Accounts and database", yes: "Email sign-in is on. Progress is stored in Supabase.", no: "Guest profiles only. Progress is stored on this server's disk." },
-    { on: true, name: "Realtime battles", yes: s.realtime === "supabase" ? "Rooms sync through Supabase Realtime." : "Rooms sync through this server. Everyone must use the same address.", no: "" },
+    { on: s.accounts, name: "Accounts and database", yes: "Email sign-in is on. Progress is stored in a Neon Postgres database.", no: "Guest profiles only. Progress is stored on this server's disk." },
+    { on: true, name: "Realtime battles", yes: s.realtime === "poll" ? "Rooms sync through the database about once a second." : "Rooms sync through this server. Everyone must use the same address.", no: "" },
   ];
   return (
     <>
@@ -48,7 +48,7 @@ export default async function SettingsPage() {
           <div className="flex flex-wrap gap-2.5">
             <Button asChild variant="outline"><Link href="/profile">Edit profile</Link></Button>
             {s.accounts && user.isGuest && <Button asChild variant="outline"><Link href="/register">Create an account</Link></Button>}
-            {s.accounts && !user.isGuest && <Button asChild variant="outline"><Link href="/forgot-password">Change password</Link></Button>}
+            {s.accounts && !user.isGuest && <Button asChild variant="outline"><Link href="/change-password">Change password</Link></Button>}
           </div>
         </section>
       </div>

@@ -12,9 +12,9 @@ function secret(): Buffer {
   if (cached) return cached;
   const configured = env.sessionSecret();
   if (configured) return (cached = Buffer.from(configured));
-  // Derive a stable secret when Supabase is set up, so every instance agrees.
-  const service = env.supabaseServiceKey();
-  if (service) return (cached = createHmac("sha256", service).update("qv-guest-cookie").digest());
+  // Derive a stable secret from the database password, so every instance agrees.
+  const database = env.databaseUrl();
+  if (database) return (cached = createHmac("sha256", database).update("qv-guest-cookie").digest());
   // Local demo: keep a random secret on disk so a restart does not log guests out.
   const file = path.join(process.env.QUIZVERSE_DATA_DIR ?? path.join(process.cwd(), ".data"), "guest-secret");
   try {

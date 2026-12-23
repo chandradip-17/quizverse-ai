@@ -4,26 +4,24 @@ import "server-only";
 const read = (name: string) => process.env[name]?.trim() || null;
 
 export const env = {
-  supabaseUrl: () => read("NEXT_PUBLIC_SUPABASE_URL"),
-  supabaseAnonKey: () => read("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
-  supabaseServiceKey: () => read("SUPABASE_SERVICE_ROLE_KEY"),
+  databaseUrl: () => read("DATABASE_URL"),
   anthropicKey: () => read("ANTHROPIC_API_KEY"),
   anthropicModel: () => read("ANTHROPIC_MODEL") ?? "claude-opus-5-6",
   sessionSecret: () => read("SESSION_SECRET"),
 };
 
-export const hasSupabase = () =>
-  Boolean(env.supabaseUrl() && env.supabaseAnonKey() && env.supabaseServiceKey());
+/** The database brings stored progress, accounts and battles that work across server instances. */
+export const hasDatabase = () => Boolean(env.databaseUrl());
 export const hasAI = () => Boolean(env.anthropicKey());
 
 export interface RuntimeStatus {
   ai: boolean;
   accounts: boolean;
-  realtime: "supabase" | "local";
+  realtime: "poll" | "local";
 }
 /** Safe for the client: capability flags only, never values. */
 export const runtimeStatus = (): RuntimeStatus => ({
   ai: hasAI(),
-  accounts: hasSupabase(),
-  realtime: hasSupabase() ? "supabase" : "local",
+  accounts: hasDatabase(),
+  realtime: hasDatabase() ? "poll" : "local",
 });
