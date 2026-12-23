@@ -1,0 +1,8 @@
+import { computing } from "../../src/constants/bank/computing";
+import { humanities } from "../../src/constants/bank/humanities";
+import { sciences } from "../../src/constants/bank/sciences";
+
+/** Question text to right answer. The bank index is server-only, so read the topic files directly. */
+export const KEY = new Map(
+  [...computing, ...sciences, ...humanities].flatMap((t) => t.concepts.flatMap((c) => c.rows.map((r) => [r[0], r[1][0]] as [string, string]))),
+);
