@@ -10,7 +10,8 @@ const schema = z.object({ sample: z.boolean() });
 export async function POST(req: NextRequest) {
   try {
     assertSameOrigin(req);
-    await limit(`guest:${clientIp(req)}`, 30, 10 * 60_000);
+    // A whole class can share one address, so this only stops bulk creation.
+    await limit(`guest:${clientIp(req)}`, 200, 10 * 60_000);
     const { sample } = await readJson(req, schema);
     const profile = await createGuest(sample);
     (await cookies()).set(GUEST_COOKIE, sealGuest(profile.id), {

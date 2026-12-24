@@ -48,7 +48,7 @@ export class MemoryStore implements Store {
   constructor(private file: string | null = null) {
     if (!file) return;
     try {
-      this.t = { ...empty(), ...JSON.parse(fs.readFileSync(file, "utf8")) };
+      this.t = { ...empty(), ...JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ file, "utf8")) };
     } catch {
       // No snapshot yet, or an unreadable one: start clean.
     }

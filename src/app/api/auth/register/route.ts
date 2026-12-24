@@ -7,7 +7,8 @@ import { register } from "@/services/accounts";
 export async function POST(req: NextRequest) {
   try {
     assertSameOrigin(req);
-    await limit(`register:${clientIp(req)}`, 20, 60 * 60_000);
+    // A whole class can share one address, so this only stops bulk sign-ups.
+    await limit(`register:${clientIp(req)}`, 200, 60 * 60_000);
     await openLogin(await register(await readJson(req, registerSchema)), req.nextUrl.protocol === "https:");
     return ok({ signedIn: true });
   } catch (e) {

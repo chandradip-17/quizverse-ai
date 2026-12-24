@@ -7,9 +7,10 @@ import { logIn } from "@/services/accounts";
 export async function POST(req: NextRequest) {
   try {
     assertSameOrigin(req);
-    await limit(`login:${clientIp(req)}`, 30, 10 * 60_000);
+    // A whole class can share one address, so the tight limit is the one per account below.
+    await limit(`login:${clientIp(req)}`, 200, 10 * 60_000);
     const body = await readJson(req, loginSchema);
-    // Per account too, so guessing one password from many addresses is just as slow.
+    // Guessing one password from many addresses is just as slow.
     await limit(`login:${body.email}`, 10, 10 * 60_000);
     await openLogin(await logIn(body), req.nextUrl.protocol === "https:");
     return ok({ signedIn: true });
