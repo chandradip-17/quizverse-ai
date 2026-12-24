@@ -11,7 +11,9 @@ if (!url) {
 }
 
 const dir = path.join(import.meta.dirname, "..", "db", "migrations");
-const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 20_000 });
+// Same rule as strictSsl in src/lib/database/pg.ts: always check the server's certificate.
+const connectionString = url.replace(/\bsslmode=(prefer|require|verify-ca)\b/, "sslmode=verify-full");
+const client = new pg.Client({ connectionString, connectionTimeoutMillis: 20_000 });
 await client.connect();
 try {
   await client.query("begin");

@@ -3,6 +3,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { accounts } from "@/lib/database/accounts";
+import { strictSsl } from "@/lib/database/pg";
 import { migratedDb } from "../helpers/pg";
 import { profile } from "../helpers/fixtures";
 
@@ -17,6 +18,11 @@ describe("passwords", () => {
   it("refuses every password when there is no account", async () => {
     expect(await verifyPassword("no account", null)).toBe(false);
   });
+});
+
+it("always checks the database certificate, except where SSL is switched off for local tests", () => {
+  expect(strictSsl("postgres://h/db?sslmode=require&channel_binding=require")).toBe("postgres://h/db?sslmode=verify-full&channel_binding=require");
+  expect(strictSsl("postgres://h/db?sslmode=disable")).toBe("postgres://h/db?sslmode=disable");
 });
 
 describe("accounts", () => {
