@@ -154,3 +154,16 @@ test("a player who loses the connection catches up when it returns", async ({ br
   const [a, b] = await Promise.all([host, guest].map((p) => p.getByRole("heading", { level: 1 }).innerText()));
   expect(a).toBe(b);
 });
+
+test("a player whose requests get no reply is told, and recovers", async ({ browser }) => {
+  const host = await player(browser, "Noor");
+  await host.goto("/battle");
+  await host.getByRole("button", { name: "Create battle room" }).click();
+  await expect(host.getByTestId("room-code")).toBeVisible();
+
+  // Not offline: requests leave and nothing ever comes back, as on a bad mobile connection.
+  await host.route("**/api/battles/**", () => {});
+  await expect(host.getByText("Reconnecting.")).toBeVisible({ timeout: 15_000 });
+  await host.unroute("**/api/battles/**");
+  await expect(host.getByText("Reconnecting.")).toBeHidden({ timeout: 15_000 });
+});

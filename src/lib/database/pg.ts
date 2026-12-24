@@ -22,7 +22,14 @@ export async function callFunction<T>(db: Queryable, fn: string, args: Record<st
 export const strictSsl = (url: string) => url.replace(/\bsslmode=(prefer|require|verify-ca)\b/, "sslmode=verify-full");
 
 export function createPool(url: string): Pool {
-  const pool = new Pool({ connectionString: strictSsl(url), max: 8, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 15_000 });
+  const pool = new Pool({
+    connectionString: strictSsl(url),
+    max: 8,
+    idleTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 15_000,
+    // Every query here takes milliseconds. A silent connection is dead: drop it, so it cannot hold up later requests.
+    query_timeout: 10_000,
+  });
   // An idle connection can drop when Neon suspends. The pool opens a new one; without a listener Node would exit.
   pool.on("error", (e) => console.error("[db] idle connection lost:", e.message));
   // Closes idle connections before Vercel suspends the function. Does nothing elsewhere.

@@ -70,6 +70,8 @@ export const BATTLE = {
   /** How often each client asks for news when the database is the shared state. */
   pollMs: 1_000,
   pollLobbyMs: 1_500,
+  /** A battle request with no reply by now is lost. Give up, say so, and ask again. */
+  requestTimeoutMs: 6_000,
   disconnectedAfterMs: 16_000,
   hostGoneAfterMs: 30_000,
   lobbyTtlMs: 30 * 60_000,

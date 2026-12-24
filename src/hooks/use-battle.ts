@@ -27,7 +27,12 @@ export function useBattle(initial: BattleView, realtime: "poll" | "local") {
   const request = useCallback(
     async (path: string, body?: unknown) => {
       const sent = Date.now();
-      const v = await api<BattleView>(`/battles/${code}${path}`, body);
+      const v = await api<BattleView>(
+        `/battles/${code}${path}`,
+        body,
+        body === undefined ? "GET" : "POST",
+        BATTLE.requestTimeoutMs,
+      );
       const got = Date.now();
       if (got - sent <= best.current + 40) {
         best.current = Math.min(best.current, got - sent);
