@@ -12,7 +12,7 @@ import { OptionCard, type OptionState } from "@/components/quiz/option-card";
 import { TutorButton } from "@/components/tutor/tutor-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DIFFICULTY_LABEL } from "@/constants/config";
+import { DIFFICULTY_LABEL, QUIZ_REQUEST_TIMEOUT_MS, QUIZ_RETRY_MS } from "@/constants/config";
 import { useNow } from "@/hooks/use-now";
 import { api, ApiError, messageOf } from "@/lib/client-api";
 import { clock, MODE_LABEL } from "@/lib/format";
@@ -37,6 +37,8 @@ function why(p: PickReason): string {
   }
 }
 
+const call = <T,>(path: string, body?: unknown) => api<T>(path, body, undefined, QUIZ_REQUEST_TIMEOUT_MS);
+
 export function QuizPlayer({ initial }: { initial: SessionView }) {
   const router = useRouter();
   const [view, setView] = useState(initial);
@@ -50,6 +52,9 @@ export function QuizPlayer({ initial }: { initial: SessionView }) {
   const [offset, setOffset] = useState<number | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const lock = useRef(false);
+  /** The question, or exam, whose clock already ran out and was reported. */
+  const fired = useRef<string | null>(null);
+  const failed = useRef(false);
 
   const exam = view.mode === "exam";
   const done = view.status === "completed";
@@ -64,31 +69,9 @@ export function QuizPlayer({ initial }: { initial: SessionView }) {
   // The first view was rendered on the server, so measure the clock once we are in the browser.
   useEffect(() => {
     let live = true;
-    api<SessionView>(`/sessions/${initial.id}`).then((v) => live && setOffset(v.serverNow - Date.now()), () => {});
+    call<SessionView>(`/sessions/${initial.id}`).then((v) => live && setOffset(v.serverNow - Date.now()), () => {});
     return () => { live = false; };
   }, [initial.id]);
-
-  /** One request at a time, so a double click or a held key can never answer twice. */
-  const run = useCallback(async (kind: NonNullable<typeof busy>, task: () => Promise<void>) => {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(kind);
-    setError(null);
-    try {
-      await task();
-    } catch (e) {
-      if (e instanceof ApiError && e.code === "conflict") {
-        toast.info(e.message);
-        router.refresh();
-        const v = await api<SessionView>(`/sessions/${view.id}`).catch(() => null);
-        if (v?.status === "completed") leave();
-      }
-      setError(messageOf(e));
-    } finally {
-      lock.current = false;
-      setBusy(null);
-    }
-  }, [leave, router, view.id]);
 
   const show = useCallback((v: SessionView) => {
     receive(v);
@@ -98,10 +81,47 @@ export function QuizPlayer({ initial }: { initial: SessionView }) {
     requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
   }, [receive]);
 
+  /** After a lost reply, the server may be a step ahead. Returns true once the screen has moved on to match it. */
+  const catchUp = useCallback(async () => {
+    const path = `/sessions/${view.id}`;
+    let v = await call<SessionView>(path);
+    if (v.status === "active" && !v.question) v = await call<SessionView>(`${path}/${v.answered < v.length ? "next" : "finish"}`, {});
+    if (v.status === "completed") leave();
+    else if (v.question?.id !== question?.id) {
+      show(v);
+      toast.info("Your last answer was saved. Carrying on from there.");
+    } else {
+      receive(v);
+      return false;
+    }
+    return true;
+  }, [view.id, question, leave, show, receive]);
+
+  /** One request at a time, so a double click or a held key can never answer twice. */
+  const run = useCallback(async (kind: NonNullable<typeof busy>, task: () => Promise<void>) => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(kind);
+    setError(null);
+    try {
+      await task();
+      failed.current = false;
+    } catch (e) {
+      const behind = e instanceof ApiError && (e.code === "network" || e.code === "conflict");
+      if (behind && (await catchUp().catch(() => false))) return;
+      failed.current = true;
+      fired.current = null;
+      setError(messageOf(e));
+    } finally {
+      lock.current = false;
+      setBusy(null);
+    }
+  }, [catchUp]);
+
   const submit = useCallback((choice: number | null) => {
     if (!question || feedback) return;
     void run("answer", async () => {
-      const r = await api<AnswerResult>(`/sessions/${view.id}/answer`, { questionId: question.id, selectedIndex: choice });
+      const r = await call<AnswerResult>(`/sessions/${view.id}/answer`, { questionId: question.id, selectedIndex: choice });
       if (r.feedback) {
         receive(r.view);
         setFeedback(r.feedback);
@@ -114,16 +134,16 @@ export function QuizPlayer({ initial }: { initial: SessionView }) {
 
   const next = useCallback(() => {
     if (done) return leave();
-    void run("next", async () => show(await api<SessionView>(`/sessions/${view.id}/next`, {})));
+    void run("next", async () => show(await call<SessionView>(`/sessions/${view.id}/next`, {})));
   }, [done, leave, run, show, view.id]);
 
   const hint = useCallback(() => {
-    void run("hint", async () => receive(await api<SessionView>(`/sessions/${view.id}/hint`, {})));
+    void run("hint", async () => receive(await call<SessionView>(`/sessions/${view.id}/hint`, {})));
   }, [run, receive, view.id]);
 
   const finish = useCallback(() => {
     void run("finish", async () => {
-      await api(`/sessions/${view.id}/finish`, {});
+      await call(`/sessions/${view.id}/finish`, {});
       leave();
     });
   }, [run, leave, view.id]);
@@ -133,14 +153,16 @@ export function QuizPlayer({ initial }: { initial: SessionView }) {
   const now = useNow(200, ticking);
   const left = ticking && now !== null && offset !== null ? view.deadline! - (now + offset) : null;
   const expired = left !== null && left <= 0;
-  const fired = useRef<string | null>(null);
   useEffect(() => {
     if (!expired || busy) return;
     const key = exam ? "exam" : question?.id;
     if (!key || fired.current === key) return;
-    fired.current = key;
-    // The server decides whether time is really up. This only tells it to look.
-    const id = setTimeout(() => (exam ? finish() : submit(null)), 0);
+    // The server decides whether time is really up. This only tells it to look, and again if that got lost.
+    const id = setTimeout(() => {
+      fired.current = key;
+      if (exam) finish();
+      else submit(null);
+    }, failed.current ? QUIZ_RETRY_MS : 0);
     return () => clearTimeout(id);
   }, [expired, busy, exam, question, finish, submit]);
 

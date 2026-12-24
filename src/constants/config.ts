@@ -85,6 +85,9 @@ export const TIME_LIMITS = [0, 15, 30, 45, 60] as const;
 /** Exam mode needs a clock even if the quiz was generated without one. */
 export const EXAM_DEFAULT_SECONDS = 45;
 export const ANSWER_GRACE_MS = 1_500;
+/** A quiz request with no reply by now is lost. The player then asks the server where the quiz stands. */
+export const QUIZ_REQUEST_TIMEOUT_MS = 10_000;
+export const QUIZ_RETRY_MS = 3_000;
 
 export const CATEGORIES = [
   "Science",

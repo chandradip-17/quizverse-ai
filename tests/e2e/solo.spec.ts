@@ -166,3 +166,27 @@ test("profile edits persist and the demo can be reset", async ({ page }) => {
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Welcome, Robin" })).toBeVisible();
 });
+
+test("a quiz carries on when requests or replies get lost", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Start as a new guest" }).click();
+  await expect(page).toHaveURL(/dashboard/);
+  await page.goto("/generate");
+  await page.getByRole("button", { name: "Build quiz" }).click();
+  await page.getByRole("button", { name: "Start adaptive quiz" }).click();
+  await expect(page.getByText("question 1 of")).toBeVisible();
+
+  // The server saves the answer, but its reply never arrives.
+  await page.route("**/answer", async (route) => { await route.fetch(); });
+  const first = await answer(page, true);
+  await expect(page.getByText("question 2 of")).toBeVisible({ timeout: 20_000 });
+  await page.unroute("**/answer");
+
+  // The request never reaches the server, so the same question can be sent again.
+  await page.route("**/api/sessions/**", (route) => route.abort());
+  await answer(page, true, first);
+  await expect(page.getByText("Could not reach the server.")).toBeVisible();
+  await page.unroute("**/api/sessions/**");
+  await page.getByRole("button", { name: /Submit/ }).click();
+  await expect(page.getByText(/^Correct/).first()).toBeVisible();
+});
